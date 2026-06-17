@@ -1,0 +1,7 @@
+(add your existing requirements here)
+streamlit
+sympy
+numpy
+plotly
+reportlab
+kaleido

@@ -5,6 +5,8 @@ from plotting import (
     plot_signal,
     # plot_fft
 )
+from pdf_export import generate_pdf
+import datetime
 
 # Define symbolic variable
 t = symbols("t")
@@ -291,6 +293,80 @@ def render_laplace_tab(expression):
             )
         else:
             render_transform_card("Laplace Transform Result")
+
+        # Export PDF report button
+        if st.button("Export Analysis Report"):
+            try:
+                # Gather data for report
+                project_name = "AI-Assisted Signal Transform Analyzer"
+                now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                input_expr = expression
+
+                laplace_expr = st.session_state.get("laplace_result")
+                # compute fourier_result if present
+                fourier_expr = st.session_state.get("fourier_result")
+
+                # Ensure figures are available or compute them
+                signal_fig = None
+                mag_fig = None
+                phase_fig = None
+                pz_fig = None
+
+                try:
+                    signal_fig = plot_signal(parse_function(input_expr), t)
+                except Exception:
+                    signal_fig = None
+
+                try:
+                    from plotting import plot_fft, plot_pole_zero
+
+                    mag_fig, phase_fig = plot_fft(parse_function(input_expr), t)
+                except Exception:
+                    mag_fig = None
+                    phase_fig = None
+
+                try:
+                    if laplace_expr is None:
+                        laplace_expr = get_laplace(parse_function(input_expr), t)
+                        st.session_state.laplace_result = laplace_expr
+                    pz_fig = plot_pole_zero(laplace_expr, s)
+                except Exception:
+                    pz_fig = None
+
+                # Poles and zeros
+                poles = []
+                zeros = []
+                try:
+                    from transforms import compute_poles_zeros
+                    poles, zeros = compute_poles_zeros(laplace_expr) if laplace_expr is not None else ([], [])
+                except Exception:
+                    poles, zeros = [], []
+
+                report_data = {
+                    "project_name": project_name,
+                    "datetime": now,
+                    "input_expr": input_expr,
+                    "laplace_expr": laplace_expr,
+                    "fourier_expr": fourier_expr,
+                    "poles": poles,
+                    "zeros": zeros,
+                    "figs": {
+                        "signal": signal_fig,
+                        "mag": mag_fig,
+                        "phase": phase_fig,
+                        "pz": pz_fig,
+                    },
+                }
+
+                pdf_bytes = generate_pdf(report_data)
+                if pdf_bytes:
+                    st.success("PDF report generated")
+                    st.download_button("Download Report", data=pdf_bytes, file_name="analysis_report.pdf", mime="application/pdf")
+                else:
+                    st.error("Failed to generate PDF report.")
+
+            except Exception as e:
+                st.error(f"Export failed: {e}")
 
 
 def render_fourier_tab(expression):
