@@ -8,6 +8,8 @@ from plotting import (
 
 # Define symbolic variable
 t = symbols("t")
+# Laplace domain symbol
+s = symbols("s")
 
 # Configure the page layout for a polished engineering dashboard
 st.set_page_config(
@@ -80,18 +82,42 @@ def render_sidebar():
 def get_expression_input(default="exp(-2*t)*sin(3*t)"):
     """Render the function input field and provide example expressions."""
     expression = st.text_input(
-        "Enter a time-domain signal f(t)",
+        "Enter Signal f(t)",
         value=default,
-        placeholder="exp(-2*t)*sin(3*t)",
+        placeholder="e^(-2t)sin(3t), sin(5t), (t+1)^2, 1/(t+1)",
     )
+
+    # Immediate validation and helpful examples/help
     st.markdown(
         """
         <div class="input-examples">
-        **Examples:** <code>exp(-2*t)*sin(3*t)</code>, <code>sin(5*t)</code>, <code>exp(-t)</code>
+        Examples: <code>e^(-2t)sin(3t)</code>, <code>sin(5t)</code>, <code>(t+1)^2</code>, <code>1/(t+1)</code>
         </div>
         """,
         unsafe_allow_html=True,
     )
+
+    with st.expander("Input Help & Supported Syntax"):
+        st.markdown(
+            """
+            - Implicit multiplication supported: `5t` -> `5*t`
+            - Use `^` or `**` for powers: `t^2` or `t**2`
+            - Common functions: `sin`, `cos`, `exp`, `log`, `sqrt`
+            - Use `e^x` for exponentials: `e^( -2t )` or `exp(-2*t)`
+            - Fractions and parentheses supported: `1/(t+1)`
+            """
+        )
+
+    # Basic validation: try parsing and show helpful error messages
+    try:
+        # Use the project's parse_function to validate without raising raw exceptions
+        from transforms import parse_function
+
+        _ = parse_function(expression)
+        st.success("Expression parsed successfully.")
+    except Exception as e:
+        st.error(f"Invalid expression: {e}")
+
     return expression.strip()
 
 
@@ -197,6 +223,58 @@ def render_laplace_tab(expression):
                 st.session_state.laplace_result = get_laplace(f, t)
             except Exception as error:
                 st.error(f"Laplace transform failed: {error}")
+
+        # Pole-Zero Analysis button (lazy compute and plotting)
+        if st.button("Pole-Zero Analysis", key="pz_button"):
+            try:
+                laplace_expr = st.session_state.get("laplace_result")
+                if laplace_expr is None:
+                    laplace_expr = get_laplace(f, t)
+                    st.session_state.laplace_result = laplace_expr
+
+                # Display Laplace expression
+                st.subheader("Laplace Transform")
+                st.latex(r"\mathcal{L}\{f(t)\} = " + latex(laplace_expr))
+
+                # Compute poles and zeros (lazy import to avoid import-time errors)
+                try:
+                    from transforms import compute_poles_zeros
+                except Exception:
+                    compute_poles_zeros = None
+
+                if compute_poles_zeros is not None:
+                    poles, zeros = compute_poles_zeros(laplace_expr)
+                else:
+                    poles, zeros = [], []
+
+                # Display zeros
+                st.subheader("Zeros")
+                if zeros:
+                    for z in zeros:
+                        st.latex(latex(z))
+                else:
+                    st.info("No zeros found for this Laplace expression.")
+
+                # Display poles
+                st.subheader("Poles")
+                if poles:
+                    for p in poles:
+                        st.latex(latex(p))
+                else:
+                    st.info("No poles found for this Laplace expression.")
+
+                # Generate and show pole-zero plot
+                from plotting import plot_pole_zero
+
+                pz_fig = plot_pole_zero(laplace_expr, s)
+                if pz_fig is not None:
+                    st.subheader("Pole-Zero Plot")
+                    st.plotly_chart(pz_fig, use_container_width=True)
+                else:
+                    st.warning("Unable to generate Pole-Zero plot for this expression.")
+
+            except Exception as error:
+                st.warning(f"Pole-Zero analysis failed: {error}")
 
         with st.expander("What is the Laplace Transform?"):
             st.write(
