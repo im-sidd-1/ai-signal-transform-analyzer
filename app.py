@@ -1,7 +1,10 @@
 import streamlit as st
 from sympy import symbols, latex
 from transforms import parse_function, get_laplace, get_fourier
-from plotting import plot_signal
+from plotting import (
+    plot_signal,
+    # plot_fft
+)
 
 # Define symbolic variable
 t = symbols("t")
@@ -242,7 +245,16 @@ def render_fourier_tab(expression):
         )
         if st.button("Compute Fourier Transform", key="fourier_button"):
             try:
+                # Compute symbolic Fourier result
                 st.session_state.fourier_result = get_fourier(f, t)
+
+                # Lazy import plotting and compute FFT plots
+                from plotting import plot_fft
+
+                mag_fig, phase_fig = plot_fft(f, t)
+                st.session_state.mag_fig = mag_fig
+                st.session_state.phase_fig = phase_fig
+
             except Exception as error:
                 st.error(f"Fourier transform failed: {error}")
 
@@ -261,12 +273,19 @@ def render_fourier_tab(expression):
             )
         else:
             render_transform_card("Fourier Transform Result")
+        # Display FFT plots if available
+        if st.session_state.get("mag_fig") is not None:
+            st.subheader("Magnitude Spectrum")
+            st.plotly_chart(st.session_state.mag_fig, use_container_width=True)
 
-        st.markdown(
-            '<div class="card-secondary"><div class="card-title">Frequency Spectrum (Future)</div>'
-            '<div class="card-caption">Frequency spectrum rendering is prepared for future compatibility and dashboard expansion.</div></div>',
-            unsafe_allow_html=True,
-        )
+            st.subheader("Phase Spectrum")
+            st.plotly_chart(st.session_state.phase_fig, use_container_width=True)
+        else:
+            st.markdown(
+                '<div class="card-secondary"><div class="card-title">Frequency Spectrum (Future)</div>'
+                '<div class="card-caption">Frequency spectrum rendering is prepared for future compatibility and dashboard expansion.</div></div>',
+                unsafe_allow_html=True,
+            )
 
 
 def render_about_tab():
